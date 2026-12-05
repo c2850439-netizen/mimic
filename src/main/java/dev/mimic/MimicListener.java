@@ -40,8 +40,8 @@ public final class MimicListener implements Listener {
             }
             return;
         }
-        // игрок ударил мимика — мимик набрасывается
-        m.provoke();
+        // игрок ударил мимика — мимик набрасывается и повышает голос
+        m.onHit();
     }
 
     private static Player asPlayer(Entity damager) {

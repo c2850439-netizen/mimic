@@ -35,7 +35,7 @@ import java.util.concurrent.ThreadLocalRandom;
  */
 public final class Mimic {
 
-    public enum State { LURKING, WATCHING, CHASING, ATTACKING }
+    public enum State { LURKING, WATCHING, APPROACHING, PLAYING, CHASING, ATTACKING }
 
     private final MimicPlugin plugin;
     private static final String HIDDEN_TEAM = "mimic_hidden";
@@ -49,6 +49,20 @@ public final class Mimic {
     private int stuckTicks;
     private int lastJumpTick = -100;
     private List<byte[]> lastPhrase;
+
+    // таймеры поведения
+    private int stateSinceTick;
+    private int lastApproachTick;       // когда игрок последний раз подошёл к мимику ближе
+    private double approachRef = Double.MAX_VALUE;
+    private final double[] distHistory = new double[20];
+    // «ведёт себя как игрок»
+    private int actionUntilTick;
+    private int nextActionTick;
+    private Vector strafe;              // боковой шаг
+    private Vector lookAway;            // смотрит в сторону
+    private boolean sneaking;
+    // голос
+    private float anger;                // прибавка к громкости от ударов и побега
     private final Mannequin body;
     private final Husk driver;
     private BukkitTask task;
@@ -198,21 +212,54 @@ public final class Mimic {
             despawn(true);
             return;
         }
+        double distAgo = distHistory[ticks % distHistory.length];
+        distHistory[ticks % distHistory.length] = dist;
+        if (ticks <= distHistory.length) distAgo = dist;
+        // игрок убегает: за последнюю секунду отдалился заметно
+        boolean runningAway = dist - distAgo >= s.runAwaySpeed;
 
+        // игрок подходит к мимику — запоминаем момент
+        if (dist < approachRef - 1.0) {
+            approachRef = dist;
+            lastApproachTick = ticks;
+        } else if (dist > approachRef) {
+            approachRef = dist;
+        }
+
+        int inState = ticks - stateSinceTick;
         switch (state) {
             case LURKING -> {
                 stopMoving();
                 if (isFoundBy(p, dist, s)) {
                     setState(State.WATCHING);
                     closest = dist;
+                } else if (s.lurkApproachTicks > 0 && inState >= s.lurkApproachTicks) {
+                    setState(State.APPROACHING); // так и не нашли за минуту — идёт сам
                 }
             }
             case WATCHING -> {
                 // стоит на месте, смотрит и повторяет фразы
                 stopMoving();
                 closest = Math.min(closest, dist);
-                if (dist - closest >= s.leaveDistance) {
+                if (dist <= s.playDistance) {
+                    setState(State.PLAYING);
+                } else if (dist - closest >= s.leaveDistance || runningAway) {
                     setState(State.CHASING); // игрок уходит — идём следом, быстрее
+                } else if (s.watchApproachTicks > 0 && ticks - lastApproachTick >= s.watchApproachTicks) {
+                    setState(State.APPROACHING); // увидел, но не подошёл — идёт к нему сам
+                }
+            }
+            case APPROACHING -> {
+                if (ticks % 5 == 0) driver.getPathfinder().moveTo(p, 1.0);
+                handleJumps(p, s, 1.0);
+                if (dist <= s.playDistance) setState(State.PLAYING);
+                else if (runningAway && inState > 20) setState(State.CHASING);
+            }
+            case PLAYING -> {
+                if (runningAway || dist >= s.playDistance + s.leaveDistance) {
+                    setState(State.CHASING); // убегает — догоняет и кричит
+                } else {
+                    actLikePlayer(p, s, dist);
                 }
             }
             case CHASING -> {
@@ -320,7 +367,8 @@ public final class Mimic {
     /** Тело всегда стоит там, где «ноги», и смотрит игроку в глаза. */
     private void syncBody(Player p) {
         Location loc = driver.getLocation();
-        Vector look = p.getEyeLocation().toVector().subtract(loc.toVector().add(new Vector(0, 1.62, 0)));
+        Vector look = lookAway != null && state == State.PLAYING ? lookAway.clone()
+                : p.getEyeLocation().toVector().subtract(loc.toVector().add(new Vector(0, 1.62, 0)));
         if (look.lengthSquared() > 1.0E-4) loc.setDirection(look);
         body.teleport(loc);
         body.setBodyYaw(loc.getYaw());
@@ -328,12 +376,122 @@ public final class Mimic {
 
     private void setState(State newState) {
         if (state == newState) return;
+        State old = state;
         state = newState;
-        if (newState == State.ATTACKING || newState == State.WATCHING) {
-            // сразу заговорить в новом режиме (громче при атаке)
-            if (speaker != null && newState == State.ATTACKING) speaker.stop();
-            nextPhraseTick = ticks + (newState == State.ATTACKING ? 0 : 10);
+        stateSinceTick = ticks;
+        lastApproachTick = ticks;
+        approachRef = Double.MAX_VALUE;
+        if (old == State.PLAYING) resetPlayerActions();
+        if (newState != State.PLAYING && newState != State.WATCHING && newState != State.LURKING) {
+            closest = Double.MAX_VALUE;
         }
+        if (newState == State.ATTACKING || newState == State.CHASING) {
+            // повышает голос сразу: обрывает тихую фразу и говорит громче
+            if (speaker != null) speaker.stop();
+            nextPhraseTick = ticks;
+        } else if (newState == State.WATCHING || newState == State.PLAYING) {
+            nextPhraseTick = Math.min(nextPhraseTick, ticks + 10);
+        }
+    }
+
+    // ---------------------------------------------------------------- «как игрок»
+
+    /**
+     * Рядом с игроком (play-distance) мимик ведёт себя как живой игрок:
+     * иногда подпрыгивает, отходит влево-вправо, приседает, оглядывается, держит дистанцию.
+     */
+    private void actLikePlayer(Player p, Settings s, double dist) {
+        ThreadLocalRandom r = ThreadLocalRandom.current();
+        Location feet = driver.getLocation();
+        Vector toPlayer = p.getLocation().toVector().subtract(feet.toVector()).setY(0);
+        if (toPlayer.lengthSquared() < 1.0E-4) toPlayer = new Vector(1, 0, 0);
+        toPlayer.normalize();
+
+        // держит дистанцию как игрок: подходит, если отошли, и отступает, если подошли вплотную
+        if (dist > s.playDistance + 1.0) {
+            if (ticks % 5 == 0) driver.getPathfinder().moveTo(p, 0.9);
+        } else {
+            stopMoving();
+            if (dist < 2.0 && strafe == null && driver.isOnGround()) {
+                Vector v = driver.getVelocity();
+                Vector back = toPlayer.clone().multiply(-0.18);
+                driver.setVelocity(new Vector(back.getX(), v.getY(), back.getZ()));
+            }
+        }
+
+        // текущее действие
+        if (strafe != null) {
+            if (ticks < actionUntilTick) {
+                Vector v = driver.getVelocity();
+                driver.setVelocity(new Vector(strafe.getX(), v.getY(), strafe.getZ()));
+            } else {
+                strafe = null;
+            }
+        }
+        if (lookAway != null && ticks >= actionUntilTick) lookAway = null;
+        if (sneaking && ticks >= actionUntilTick) setSneak(false);
+
+        if (ticks < nextActionTick || strafe != null || lookAway != null || sneaking) return;
+        nextActionTick = ticks + r.nextInt(s.playActionMin, s.playActionMax + 1);
+
+        int roll = r.nextInt(100);
+        if (roll < 30) {
+            // прыжок на месте (иногда с шагом в сторону)
+            if (driver.isOnGround()) {
+                Vector side = new Vector(-toPlayer.getZ(), 0, toPlayer.getX()).multiply(r.nextBoolean() ? 0.12 : -0.12);
+                if (r.nextBoolean()) side.zero();
+                driver.setVelocity(side.setY(0.42));
+            }
+        } else if (roll < 70) {
+            // отходит влево или вправо
+            Vector side = new Vector(-toPlayer.getZ(), 0, toPlayer.getX());
+            if (r.nextBoolean()) side.multiply(-1);
+            if (!driver.getLocation().add(side.clone().multiply(1.0)).getBlock().isPassable()) side.multiply(-1);
+            strafe = side.multiply(0.2);
+            actionUntilTick = ticks + r.nextInt(6, 16);
+        } else if (roll < 82) {
+            // приседает, как игроки при встрече
+            setSneak(true);
+            actionUntilTick = ticks + r.nextInt(8, 30);
+        } else if (roll < 94) {
+            // оглядывается
+            double yaw = Math.toRadians(r.nextDouble(-110, 110));
+            Vector v = toPlayer.clone().rotateAroundY(yaw);
+            v.setY(r.nextDouble(-0.4, 0.3));
+            lookAway = v;
+            actionUntilTick = ticks + r.nextInt(15, 45);
+        }
+        // иначе просто стоит и смотрит
+    }
+
+    private void setSneak(boolean on) {
+        sneaking = on;
+        try {
+            body.setSneaking(on);
+        } catch (Throwable ignored) {
+            try {
+                body.setPose(on ? org.bukkit.entity.Pose.SNEAKING : org.bukkit.entity.Pose.STANDING, on);
+            } catch (Throwable ignored2) {
+            }
+        }
+    }
+
+    private void resetPlayerActions() {
+        strafe = null;
+        lookAway = null;
+        if (sneaking) setSneak(false);
+    }
+
+    /** Игрок ударил мимика: набрасывается и каждый удар делает его голос громче. */
+    public void onHit() {
+        if (dead) return;
+        Settings s = plugin.settings();
+        anger = Math.min(s.angerMax, anger + s.angerPerHit);
+        if (state == State.ATTACKING) {
+            if (speaker != null) speaker.stop();
+            nextPhraseTick = ticks; // сразу выкрикивает фразу
+        }
+        provoke();
     }
 
     /** Мимик набрасывается на игрока. */
@@ -391,6 +549,10 @@ public final class Mimic {
         if (ticks < nextPhraseTick || speaker.isPlaying()) return;
 
         Settings.VoiceMode mode = s.voiceFor(state);
+        if (anger > 0 && (state == State.ATTACKING || state == State.CHASING)) {
+            mode = new Settings.VoiceMode(false, mode.gain() + anger, mode.distance() + anger * 8,
+                    mode.intervalMin(), mode.intervalMax());
+        }
         List<byte[]> phrase = s.mixAllPlayers
                 ? plugin.phrases().randomAny(lastPhrase)
                 : plugin.phrases().random(disguiseId, lastPhrase);

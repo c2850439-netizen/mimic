@@ -40,6 +40,11 @@ public final class Settings {
     public final String disguise;
     public final boolean disguiseIncludeTarget, disguisePreferSpeakers;
     public final double jumpHeight;
+    public final int lurkApproachTicks, watchApproachTicks;
+    public final double playDistance, runAwaySpeed;
+    public final int playActionMin, playActionMax;
+    public final float angerPerHit, angerMax;
+    public final boolean uniqueDisguise;
     public final boolean mixAllPlayers;
     public final double findDistance, findAngle, autoFindDistance;
     public final double leaveDistance, attackTriggerDistance;
@@ -52,7 +57,7 @@ public final class Settings {
     public final long memoryMillis;
     public final int maxPhrases;
     public final long silenceGapMs, minPhraseMs, maxPhraseMs;
-    public final VoiceMode lurking, watching, chasing, attacking;
+    public final VoiceMode lurking, watching, approaching, playing, chasing, attacking;
 
     private Settings(FileConfiguration c) {
         intervalSeconds = Math.max(1, c.getInt("spawn.interval-seconds", 60));
@@ -80,6 +85,15 @@ public final class Settings {
         disguisePreferSpeakers = c.getBoolean("mimic.disguise-prefer-speakers", true);
         jumpHeight = Math.max(0.5, c.getDouble("mimic.jump-height", 1.5));
         mixAllPlayers = c.getBoolean("voice.mix-all-players", false);
+        lurkApproachTicks = Math.max(0, c.getInt("mimic.approach-if-not-found-seconds", 60)) * 20;
+        watchApproachTicks = Math.max(0, c.getInt("mimic.approach-if-ignored-seconds", 60)) * 20;
+        playDistance = c.getDouble("mimic.play-distance", 5.0);
+        runAwaySpeed = c.getDouble("mimic.run-away-blocks-per-second", 3.5);
+        playActionMin = Math.max(1, c.getInt("mimic.play-action-min-ticks", 20));
+        playActionMax = Math.max(playActionMin, c.getInt("mimic.play-action-max-ticks", 60));
+        angerPerHit = (float) c.getDouble("voice.louder-per-hit", 0.5);
+        angerMax = (float) c.getDouble("voice.louder-max", 2.0);
+        uniqueDisguise = c.getBoolean("mimic.unique-disguise", true);
         findDistance = c.getDouble("mimic.find-distance", 40);
         findAngle = c.getDouble("mimic.find-angle", 30);
         autoFindDistance = c.getDouble("mimic.auto-find-distance", 6);
@@ -101,7 +115,9 @@ public final class Settings {
         maxPhraseMs = c.getLong("voice.max-phrase-ms", 6000);
         lurking = VoiceMode.load(c.getConfigurationSection("voice.lurking"), new VoiceMode(true, 0.8f, 14, 8, 16));
         watching = VoiceMode.load(c.getConfigurationSection("voice.watching"), new VoiceMode(false, 1.0f, 24, 3, 7));
-        chasing = VoiceMode.load(c.getConfigurationSection("voice.chasing"), new VoiceMode(false, 1.2f, 32, 2, 5));
+        approaching = VoiceMode.load(c.getConfigurationSection("voice.approaching"), new VoiceMode(false, 0.9f, 20, 4, 9));
+        playing = VoiceMode.load(c.getConfigurationSection("voice.playing"), new VoiceMode(false, 1.0f, 24, 3, 8));
+        chasing = VoiceMode.load(c.getConfigurationSection("voice.chasing"), new VoiceMode(false, 1.8f, 40, 1, 4));
         attacking = VoiceMode.load(c.getConfigurationSection("voice.attacking"), new VoiceMode(false, 2.2f, 48, 1, 3));
     }
 
@@ -113,6 +129,8 @@ public final class Settings {
         return switch (state) {
             case LURKING -> lurking;
             case WATCHING -> watching;
+            case APPROACHING -> approaching;
+            case PLAYING -> playing;
             case CHASING -> chasing;
             case ATTACKING -> attacking;
         };

@@ -52,6 +52,11 @@ public final class MimicManager {
     }
 
     public boolean trySpawn(Player p, CommandSender feedback) {
+        return trySpawn(p, null, feedback);
+    }
+
+    /** @param forcedDisguise чей облик принять (null — выбрать случайно) */
+    public boolean trySpawn(Player p, Player forcedDisguise, CommandSender feedback) {
         UUID id = p.getUniqueId();
         if (byTarget.containsKey(id) || pending.contains(id)) {
             if (feedback != null) feedback.sendMessage("§cУ игрока уже есть мимик.");
@@ -62,7 +67,7 @@ public final class MimicManager {
             if (feedback != null) feedback.sendMessage("§cНе найдено подходящее место рядом с игроком.");
             return false;
         }
-        Player disguise = pickDisguise(p, plugin.settings());
+        Player disguise = forcedDisguise != null ? forcedDisguise : pickDisguise(p, plugin.settings());
         UUID disguiseId = disguise.getUniqueId();
         pending.add(id);
         plugin.skins().resolveProfile(disguise).whenComplete((profile, err) ->
@@ -98,6 +103,14 @@ public final class MimicManager {
             if (!s.disguiseIncludeTarget && o.equals(target)) continue;
             if (o.hasPermission("mimic.exempt")) continue;
             pool.add(o);
+        }
+        // разным игрокам — разные мимики: облики, которые уже заняты, не повторяем (если есть из кого выбрать)
+        if (s.uniqueDisguise) {
+            Set<UUID> taken = new HashSet<>();
+            for (Mimic m : byTarget.values()) taken.add(m.disguiseId());
+            List<Player> free = new ArrayList<>(pool);
+            free.removeIf(o -> taken.contains(o.getUniqueId()));
+            if (!free.isEmpty()) pool = free;
         }
         if (s.disguisePreferSpeakers) {
             Set<UUID> speakers = plugin.phrases().speakers();

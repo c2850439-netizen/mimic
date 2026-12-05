@@ -43,6 +43,25 @@ mimic:
   # Выбирать в первую очередь тех, кто что-то говорил в голосовой чат за последний час
   disguise-prefer-speakers: true
 
+  # Разным игрокам — разные мимики: не брать облик, который уже занят другим мимиком
+  unique-disguise: true
+
+  # --- Мимик сам идёт к игроку ---
+  # Игрок не нашёл мимика за это время — мимик идёт к нему сам (0 = не идти)
+  approach-if-not-found-seconds: 60
+  # Игрок увидел мимика, но не подходит к нему столько секунд — мимик идёт к нему сам (0 = не идти)
+  approach-if-ignored-seconds: 60
+
+  # --- Ведёт себя как игрок ---
+  # На этой дистанции (и ближе) мимик ведёт себя как живой игрок:
+  # подпрыгивает, отходит влево-вправо, приседает, оглядывается
+  play-distance: 5.0
+  # Как часто он что-то делает (в тиках, 20 тиков = 1 сек)
+  play-action-min-ticks: 20
+  play-action-max-ticks: 60
+  # Если игрок отдаляется быстрее этого (блоков в секунду) — считается, что он убегает
+  run-away-blocks-per-second: 3.5
+
   # Высота прыжка в блоках (1.5 — перепрыгивает заборы и уступы в полтора блока)
   jump-height: 1.5
 
@@ -99,12 +118,27 @@ voice:
     distance: 24
     interval-min: 3
     interval-max: 7
-  chasing:     # идёт за игроком
+  approaching: # сам идёт к игроку
     whisper: false
-    gain: 1.2
-    distance: 32
-    interval-min: 2
-    interval-max: 5
+    gain: 0.9
+    distance: 20
+    interval-min: 4
+    interval-max: 9
+  playing:     # стоит рядом и ведёт себя как игрок
+    whisper: false
+    gain: 1.0
+    distance: 24
+    interval-min: 3
+    interval-max: 8
+  chasing:     # игрок убегает — догоняет и повышает голос
+    whisper: false
+    gain: 1.8
+    distance: 40
+    interval-min: 1
+    interval-max: 4
+  # Каждый удар по мимику делает его голос громче на столько (до louder-max сверху)
+  louder-per-hit: 0.5
+  louder-max: 2.0
   attacking:   # нападает — громче
     whisper: false
     gain: 2.2
