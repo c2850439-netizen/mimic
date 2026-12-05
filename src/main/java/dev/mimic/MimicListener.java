@@ -1,5 +1,6 @@
 package dev.mimic;
 
+import net.kyori.adventure.text.Component;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
@@ -69,6 +70,16 @@ public final class MimicListener implements Listener {
         e.setDroppedExp(0);
         if (m.isBody(e.getEntity())) m.onBodyDeath();
         else m.despawn(true);
+    }
+
+    /** Смерть от мимика: «<игрок> был убит ???» */
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onPlayerDeath(org.bukkit.event.entity.PlayerDeathEvent e) {
+        Player p = e.getEntity();
+        if (!plugin.manager().killedByMimic(p)) return;
+        String msg = plugin.settings().deathMessage;
+        if (msg == null || msg.isEmpty()) return;
+        e.deathMessage(Component.text(msg.replace("%player%", p.getName())));
     }
 
     @EventHandler

@@ -19,6 +19,8 @@ public final class MimicManager {
     private final Map<UUID, Mimic> byTarget = new HashMap<>();
     private final Map<UUID, Mimic> byEntity = new HashMap<>();
     private final Set<UUID> pending = new HashSet<>();
+    /** Когда мимик последний раз бил игрока — для сообщения о смерти. */
+    private final Map<UUID, Long> lastHit = new HashMap<>();
     private BukkitTask spawnTask;
 
     public MimicManager(MimicPlugin plugin) {
@@ -120,6 +122,16 @@ public final class MimicManager {
         }
         if (pool.isEmpty()) return target;
         return pool.get(ThreadLocalRandom.current().nextInt(pool.size()));
+    }
+
+    void markHit(Player p) {
+        lastHit.put(p.getUniqueId(), System.currentTimeMillis());
+    }
+
+    /** Игрок умер от мимика (удар был не больше 5 секунд назад). */
+    public boolean killedByMimic(Player p) {
+        Long t = lastHit.remove(p.getUniqueId());
+        return t != null && System.currentTimeMillis() - t <= 5000;
     }
 
     public Mimic byEntity(Entity e) {

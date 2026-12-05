@@ -20,18 +20,26 @@ spawn:
   max-lifetime-seconds: 600
 
 footsteps:
-  # Шаги за спиной игрока в момент появления мимика
-  count: 6
-  interval-ticks: 7
+  # Шаги за спиной игрока в момент появления мимика.
+  # Каждый шаг ровно на step-blocks ближе (1 блок — как у обычного игрока)
+  step-blocks: 1.0
+  # Пауза между шагами в тиках (20 тиков = 1 сек; 10 — спокойная ходьба)
+  interval-ticks: 10
   # Шаги «приближаются»: от start до end блоков за спиной
-  start-distance: 5.0
-  end-distance: 1.5
+  start-distance: 6.0
+  end-distance: 1.0
   volume: 1.0
+  # Сам мимик тоже топает при ходьбе: звук шага через каждые step-blocks
+  mimic-steps: true
+  mimic-step-volume: 0.6
 
 mimic:
   health: 40.0
   # Копировать броню и предмет в руке игрока
   copy-equipment: true
+  # Сообщение в чате, когда мимик убил игрока (%player% — ник). Пусто = обычное сообщение
+  death-message: "%player% был убит ???"
+
   # Показывать ник над мимиком (false — ника не видно совсем)
   show-name: false
 

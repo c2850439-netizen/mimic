@@ -30,7 +30,11 @@ public final class Settings {
     public final int maxLifetimeTicks;
 
     // footsteps
-    public final int footstepCount, footstepInterval;
+    public final int footstepInterval;
+    public final double footstepBlocks;
+    public final boolean mimicSteps;
+    public final float mimicStepVolume;
+    public final String deathMessage;
     public final double footstepStart, footstepEnd;
     public final float footstepVolume;
 
@@ -71,10 +75,13 @@ public final class Settings {
         undergroundMax = Math.max(undergroundMin, c.getDouble("spawn.underground-distance-max", 22));
         maxLifetimeTicks = c.getInt("spawn.max-lifetime-seconds", 600) * 20;
 
-        footstepCount = c.getInt("footsteps.count", 6);
-        footstepInterval = Math.max(1, c.getInt("footsteps.interval-ticks", 7));
-        footstepStart = c.getDouble("footsteps.start-distance", 5.0);
-        footstepEnd = c.getDouble("footsteps.end-distance", 1.5);
+        footstepBlocks = c.getDouble("footsteps.step-blocks", 1.0);
+        footstepInterval = Math.max(1, c.getInt("footsteps.interval-ticks", 10));
+        footstepStart = c.getDouble("footsteps.start-distance", 6.0);
+        footstepEnd = c.getDouble("footsteps.end-distance", 1.0);
+        mimicSteps = c.getBoolean("footsteps.mimic-steps", true);
+        mimicStepVolume = (float) c.getDouble("footsteps.mimic-step-volume", 0.6);
+        deathMessage = c.getString("mimic.death-message", "%player% был убит ???");
         footstepVolume = (float) c.getDouble("footsteps.volume", 1.0);
 
         health = Math.max(1, c.getDouble("mimic.health", 40));

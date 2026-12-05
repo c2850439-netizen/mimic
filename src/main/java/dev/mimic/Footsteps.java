@@ -17,17 +17,19 @@ public final class Footsteps {
 
     public static void play(MimicPlugin plugin, Player player) {
         Settings s = plugin.settings();
+        // шаги ровно через step-blocks (1 блок), как у обычного игрока
+        double stepLen = Math.max(0.2, s.footstepBlocks);
+        int count = Math.max(1, (int) Math.floor((s.footstepStart - s.footstepEnd) / stepLen) + 1);
         new BukkitRunnable() {
             int step = 0;
 
             @Override
             public void run() {
-                if (!player.isOnline() || step >= s.footstepCount) {
+                if (!player.isOnline() || step >= count) {
                     cancel();
                     return;
                 }
-                double t = s.footstepCount <= 1 ? 1 : (double) step / (s.footstepCount - 1);
-                double distance = s.footstepStart + (s.footstepEnd - s.footstepStart) * t;
+                double distance = Math.max(s.footstepEnd, s.footstepStart - step * stepLen);
 
                 Location l = player.getLocation();
                 Vector back = l.getDirection().setY(0);
@@ -42,6 +44,12 @@ public final class Footsteps {
                 step++;
             }
         }.runTaskTimer(plugin, 0L, s.footstepInterval);
+    }
+
+    /** Звук шага мимика для всех вокруг (сам мимик бесшумный). */
+    public static void stepAt(Location at, float volume) {
+        at.getWorld().playSound(at, stepSound(at), SoundCategory.HOSTILE, volume,
+                0.85f + ThreadLocalRandom.current().nextFloat() * 0.2f);
     }
 
     private static Sound stepSound(Location at) {

@@ -63,6 +63,8 @@ public final class Mimic {
     private boolean sneaking;
     // голос
     private float anger;                // прибавка к громкости от ударов и побега
+    private double stepDistance;        // пройдено с последнего шага
+    private Location lastStepPos;
     private final Mannequin body;
     private final Husk driver;
     private BukkitTask task;
@@ -275,7 +277,27 @@ public final class Mimic {
         }
 
         syncBody(p);
+        handleSteps(s);
         handleVoice(s);
+    }
+
+    /** Мимик топает как игрок: звук шага через каждый пройденный блок. */
+    private void handleSteps(Settings s) {
+        Location now = driver.getLocation();
+        if (lastStepPos == null || lastStepPos.getWorld() != now.getWorld()) {
+            lastStepPos = now.clone();
+            return;
+        }
+        double dx = now.getX() - lastStepPos.getX();
+        double dz = now.getZ() - lastStepPos.getZ();
+        lastStepPos = now.clone();
+        if (!driver.isOnGround()) return;
+        stepDistance += Math.sqrt(dx * dx + dz * dz);
+        double stepLen = Math.max(0.2, s.footstepBlocks);
+        if (stepDistance >= stepLen) {
+            stepDistance %= stepLen;
+            if (s.mimicSteps && !sneaking) Footsteps.stepAt(now, s.mimicStepVolume);
+        }
     }
 
     // ---------------------------------------------------------------- jumping
@@ -509,6 +531,7 @@ public final class Mimic {
 
     private void attack(Player p, Settings s) {
         lastAttackTick = ticks;
+        plugin.manager().markHit(p);
         body.swingMainHand();
         GameMode gm = p.getGameMode();
         if (gm == GameMode.CREATIVE || gm == GameMode.SPECTATOR || p.isInvulnerable()) return;
