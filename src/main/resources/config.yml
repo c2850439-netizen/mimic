@@ -1,0 +1,99 @@
+# ===================== MIMIC =====================
+
+spawn:
+  # Раз в сколько секунд бросается шанс появления (для каждого игрока отдельно)
+  interval-seconds: 60
+  # Шанс появления за один бросок (0.05 = 5%)
+  chance: 0.05
+  # Миры, где может появиться мимик. Пусто = все обычные миры (верхний мир)
+  worlds: []
+  # Появляться в шахтах/пещерах (когда игрок под землёй)
+  underground: true
+  # Появляться на поверхности
+  surface: true
+  # Дистанция появления от игрока (появляется сзади, вне поля зрения)
+  surface-distance-min: 18
+  surface-distance-max: 30
+  underground-distance-min: 10
+  underground-distance-max: 22
+  # Если игрок так и не нашёл мимика за это время — мимик исчезает
+  max-lifetime-seconds: 600
+
+footsteps:
+  # Шаги за спиной игрока в момент появления мимика
+  count: 6
+  interval-ticks: 7
+  # Шаги «приближаются»: от start до end блоков за спиной
+  start-distance: 5.0
+  end-distance: 1.5
+  volume: 1.0
+
+mimic:
+  health: 40.0
+  # Копировать броню и предмет в руке игрока
+  copy-equipment: true
+  # Показывать ник игрока над мимиком
+  show-name: true
+
+  # --- Обнаружение ---
+  # Игрок «нашёл» мимика, если смотрит на него (угол <= find-angle) в пределах find-distance
+  find-distance: 40
+  find-angle: 30
+  # Ближе этой дистанции мимик считается найденным в любом случае
+  auto-find-distance: 6
+
+  # --- Поведение ---
+  # На сколько блоков игрок должен отойти (от самой близкой точки), чтобы мимик пошёл следом
+  leave-distance: 5.0
+  # Когда мимик догнал игрока до этой дистанции — нападает
+  attack-trigger-distance: 2.0
+  # Базовая скорость (атрибут movement_speed) и множители
+  base-speed: 0.23
+  chase-speed-multiplier: 1.6
+  attack-speed-multiplier: 1.9
+  # Если игрок дальше этого — мимик исчезает
+  give-up-distance: 64
+
+  # --- Атака ---
+  # 6.0 = 3 сердца
+  attack-damage: 6.0
+  # true — урон ровно 3 сердца, броня не снижает
+  bypass-armor: true
+  attack-reach: 2.3
+  attack-cooldown-ticks: 20
+
+voice:
+  # Сколько минут хранить фразы игрока
+  memory-minutes: 60
+  max-phrases-per-player: 300
+  # Пауза в речи, после которой фраза считается законченной
+  silence-gap-ms: 450
+  min-phrase-ms: 400
+  max-phrase-ms: 6000
+
+  # Режимы повторения фраз. gain — громкость (1.0 = как в оригинале),
+  # distance — на каком расстоянии слышно, interval — пауза между фразами (сек)
+  lurking:     # ещё не найден — шепчет издалека
+    whisper: true
+    gain: 0.8
+    distance: 14
+    interval-min: 8
+    interval-max: 16
+  watching:    # найден, стоит и смотрит
+    whisper: false
+    gain: 1.0
+    distance: 24
+    interval-min: 3
+    interval-max: 7
+  chasing:     # идёт за игроком
+    whisper: false
+    gain: 1.2
+    distance: 32
+    interval-min: 2
+    interval-max: 5
+  attacking:   # нападает — громче
+    whisper: false
+    gain: 2.2
+    distance: 48
+    interval-min: 1
+    interval-max: 3

@@ -1,0 +1,111 @@
+package dev.mimic;
+
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.FileConfiguration;
+
+import java.util.List;
+
+/** Все настройки из config.yml в одном месте. */
+public final class Settings {
+
+    public record VoiceMode(boolean whisper, float gain, float distance, int intervalMin, int intervalMax) {
+        static VoiceMode load(ConfigurationSection s, VoiceMode def) {
+            if (s == null) return def;
+            int min = Math.max(0, s.getInt("interval-min", def.intervalMin));
+            int max = Math.max(min, s.getInt("interval-max", def.intervalMax));
+            return new VoiceMode(
+                    s.getBoolean("whisper", def.whisper),
+                    (float) s.getDouble("gain", def.gain),
+                    (float) s.getDouble("distance", def.distance),
+                    min, max);
+        }
+    }
+
+    // spawn
+    public final int intervalSeconds;
+    public final double chance;
+    public final List<String> worlds;
+    public final boolean underground, surface;
+    public final double surfaceMin, surfaceMax, undergroundMin, undergroundMax;
+    public final int maxLifetimeTicks;
+
+    // footsteps
+    public final int footstepCount, footstepInterval;
+    public final double footstepStart, footstepEnd;
+    public final float footstepVolume;
+
+    // mimic
+    public final double health;
+    public final boolean copyEquipment, showName;
+    public final double findDistance, findAngle, autoFindDistance;
+    public final double leaveDistance, attackTriggerDistance;
+    public final double baseSpeed, chaseMultiplier, attackMultiplier, giveUpDistance;
+    public final double attackDamage, attackReach;
+    public final boolean bypassArmor;
+    public final int attackCooldown;
+
+    // voice
+    public final long memoryMillis;
+    public final int maxPhrases;
+    public final long silenceGapMs, minPhraseMs, maxPhraseMs;
+    public final VoiceMode lurking, watching, chasing, attacking;
+
+    private Settings(FileConfiguration c) {
+        intervalSeconds = Math.max(1, c.getInt("spawn.interval-seconds", 60));
+        chance = c.getDouble("spawn.chance", 0.05);
+        worlds = c.getStringList("spawn.worlds");
+        underground = c.getBoolean("spawn.underground", true);
+        surface = c.getBoolean("spawn.surface", true);
+        surfaceMin = c.getDouble("spawn.surface-distance-min", 18);
+        surfaceMax = Math.max(surfaceMin, c.getDouble("spawn.surface-distance-max", 30));
+        undergroundMin = c.getDouble("spawn.underground-distance-min", 10);
+        undergroundMax = Math.max(undergroundMin, c.getDouble("spawn.underground-distance-max", 22));
+        maxLifetimeTicks = c.getInt("spawn.max-lifetime-seconds", 600) * 20;
+
+        footstepCount = c.getInt("footsteps.count", 6);
+        footstepInterval = Math.max(1, c.getInt("footsteps.interval-ticks", 7));
+        footstepStart = c.getDouble("footsteps.start-distance", 5.0);
+        footstepEnd = c.getDouble("footsteps.end-distance", 1.5);
+        footstepVolume = (float) c.getDouble("footsteps.volume", 1.0);
+
+        health = Math.max(1, c.getDouble("mimic.health", 40));
+        copyEquipment = c.getBoolean("mimic.copy-equipment", true);
+        showName = c.getBoolean("mimic.show-name", true);
+        findDistance = c.getDouble("mimic.find-distance", 40);
+        findAngle = c.getDouble("mimic.find-angle", 30);
+        autoFindDistance = c.getDouble("mimic.auto-find-distance", 6);
+        leaveDistance = c.getDouble("mimic.leave-distance", 5);
+        attackTriggerDistance = c.getDouble("mimic.attack-trigger-distance", 2);
+        baseSpeed = c.getDouble("mimic.base-speed", 0.23);
+        chaseMultiplier = c.getDouble("mimic.chase-speed-multiplier", 1.6);
+        attackMultiplier = c.getDouble("mimic.attack-speed-multiplier", 1.9);
+        giveUpDistance = c.getDouble("mimic.give-up-distance", 64);
+        attackDamage = c.getDouble("mimic.attack-damage", 6.0);
+        bypassArmor = c.getBoolean("mimic.bypass-armor", true);
+        attackReach = c.getDouble("mimic.attack-reach", 2.3);
+        attackCooldown = Math.max(1, c.getInt("mimic.attack-cooldown-ticks", 20));
+
+        memoryMillis = c.getLong("voice.memory-minutes", 60) * 60_000L;
+        maxPhrases = Math.max(1, c.getInt("voice.max-phrases-per-player", 300));
+        silenceGapMs = c.getLong("voice.silence-gap-ms", 450);
+        minPhraseMs = c.getLong("voice.min-phrase-ms", 400);
+        maxPhraseMs = c.getLong("voice.max-phrase-ms", 6000);
+        lurking = VoiceMode.load(c.getConfigurationSection("voice.lurking"), new VoiceMode(true, 0.8f, 14, 8, 16));
+        watching = VoiceMode.load(c.getConfigurationSection("voice.watching"), new VoiceMode(false, 1.0f, 24, 3, 7));
+        chasing = VoiceMode.load(c.getConfigurationSection("voice.chasing"), new VoiceMode(false, 1.2f, 32, 2, 5));
+        attacking = VoiceMode.load(c.getConfigurationSection("voice.attacking"), new VoiceMode(false, 2.2f, 48, 1, 3));
+    }
+
+    public static Settings load(FileConfiguration c) {
+        return new Settings(c);
+    }
+
+    public VoiceMode voiceFor(Mimic.State state) {
+        return switch (state) {
+            case LURKING -> lurking;
+            case WATCHING -> watching;
+            case CHASING -> chasing;
+            case ATTACKING -> attacking;
+        };
+    }
+}

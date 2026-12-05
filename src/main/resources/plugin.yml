@@ -1,0 +1,26 @@
+name: Mimic
+version: '${version}'
+main: dev.mimic.MimicPlugin
+api-version: '26.1'
+author: you
+description: Мимик, который копирует скин и голос игрока.
+depend: [voicechat]
+softdepend: [SkinsRestorer]
+
+commands:
+  mimic:
+    description: Управление мимиками
+    usage: /mimic <roll|spawn|remove|info|reload> [игрок]
+
+permissions:
+  mimic.admin:
+    description: Доступ ко всем подкомандам /mimic
+    default: op
+    children:
+      mimic.roll: true
+  mimic.roll:
+    description: /mimic roll — бросить шанс появления мимика возле себя
+    default: true
+  mimic.exempt:
+    description: Мимик никогда не появляется у этого игрока
+    default: false
