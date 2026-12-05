@@ -38,6 +38,8 @@ public final class Settings {
     public final float mimicStepVolume;
     public final String deathMessage;
     public final String killerName;
+    public final boolean freezeWhenWatched;
+    public final double freezeAngle;
     public final double footstepStart, footstepEnd;
     public final float footstepVolume;
 
@@ -88,6 +90,8 @@ public final class Settings {
         mimicStepVolume = (float) c.getDouble("footsteps.mimic-step-volume", 0.6);
         deathMessage = c.getString("mimic.death-message", "%player% был убит ???");
         killerName = c.getString("mimic.killer-name", "???");
+        freezeWhenWatched = c.getBoolean("mimic.freeze-when-watched", true);
+        freezeAngle = c.getDouble("mimic.freeze-angle", 35);
         footstepVolume = (float) c.getDouble("footsteps.volume", 1.0);
 
         health = Math.max(1, c.getDouble("mimic.health", 40));

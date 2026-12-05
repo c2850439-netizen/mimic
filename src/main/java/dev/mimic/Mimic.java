@@ -287,9 +287,15 @@ public final class Mimic {
                 }
             }
             case CHASING -> {
-                if (ticks % 5 == 0) driver.getPathfinder().moveTo(p, s.chaseMultiplier);
-                handleJumps(p, s, s.chaseMultiplier);
-                if (dist <= s.attackTriggerDistance) provoke();
+                if (s.freezeWhenWatched && isLookingAt(p, s.giveUpDistance, s.freezeAngle)) {
+                    // игрок обернулся и смотрит — мимик замирает на месте
+                    stopMoving();
+                    steer(new Vector(), 0.6);
+                } else {
+                    if (ticks % 5 == 0) driver.getPathfinder().moveTo(p, s.chaseMultiplier);
+                    handleJumps(p, s, s.chaseMultiplier);
+                    if (dist <= s.attackTriggerDistance) provoke();
+                }
             }
             case ATTACKING -> {
                 if (ticks % 4 == 0) driver.getPathfinder().moveTo(p, s.attackMultiplier);
