@@ -88,16 +88,40 @@ public final class PhraseStore {
         }
     }
 
-    /** Случайная фраза игрока за последний час или null. */
-    public synchronized List<byte[]> random(UUID player) {
+    /** Случайная фраза игрока за последний час или null. По возможности не повторяет предыдущую. */
+    public synchronized List<byte[]> random(UUID player, List<byte[]> avoid) {
         Deque<Phrase> list = phrases.get(player);
         if (list == null) return null;
         purge(list, System.currentTimeMillis());
+        return pick(new ArrayList<>(list), avoid);
+    }
+
+    /** Случайная фраза любого игрока за последний час. */
+    public synchronized List<byte[]> randomAny(List<byte[]> avoid) {
+        long now = System.currentTimeMillis();
+        List<Phrase> all = new ArrayList<>();
+        for (Deque<Phrase> list : phrases.values()) {
+            purge(list, now);
+            all.addAll(list);
+        }
+        return pick(all, avoid);
+    }
+
+    private static List<byte[]> pick(List<Phrase> list, List<byte[]> avoid) {
         if (list.isEmpty()) return null;
-        int idx = ThreadLocalRandom.current().nextInt(list.size());
-        Iterator<Phrase> it = list.iterator();
-        for (int i = 0; i < idx; i++) it.next();
-        return it.next().frames();
+        if (list.size() > 1 && avoid != null) list.removeIf(ph -> ph.frames() == avoid);
+        return list.get(ThreadLocalRandom.current().nextInt(list.size())).frames();
+    }
+
+    /** Игроки, у которых есть хотя бы одна фраза за последний час. */
+    public synchronized Set<UUID> speakers() {
+        long now = System.currentTimeMillis();
+        Set<UUID> out = new HashSet<>();
+        for (Map.Entry<UUID, Deque<Phrase>> e : phrases.entrySet()) {
+            purge(e.getValue(), now);
+            if (!e.getValue().isEmpty()) out.add(e.getKey());
+        }
+        return out;
     }
 
     public synchronized int count(UUID player) {

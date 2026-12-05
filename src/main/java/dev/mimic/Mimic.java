@@ -16,6 +16,10 @@ import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.scoreboard.Scoreboard;
+import org.bukkit.scoreboard.Team;
+import org.bukkit.block.Block;
+import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 
 import java.util.List;
@@ -34,7 +38,17 @@ public final class Mimic {
     public enum State { LURKING, WATCHING, CHASING, ATTACKING }
 
     private final MimicPlugin plugin;
+    private static final String HIDDEN_TEAM = "mimic_hidden";
+
     private final UUID targetId;
+    /** Чей облик и голос копирует мимик (случайный игрок). */
+    private final UUID disguiseId;
+    private final String disguiseName;
+    private final double jumpVelocity;
+    private Location lastPos;
+    private int stuckTicks;
+    private int lastJumpTick = -100;
+    private List<byte[]> lastPhrase;
     private final Mannequin body;
     private final Husk driver;
     private BukkitTask task;
@@ -47,14 +61,17 @@ public final class Mimic {
     private VoiceBridge.Speaker speaker;
     private boolean dead;
 
-    private Mimic(MimicPlugin plugin, Player target, Mannequin body, Husk driver) {
+    private Mimic(MimicPlugin plugin, Player target, Player disguise, Mannequin body, Husk driver) {
         this.plugin = plugin;
         this.targetId = target.getUniqueId();
+        this.disguiseId = disguise.getUniqueId();
+        this.disguiseName = disguise.getName();
+        this.jumpVelocity = velocityForHeight(plugin.settings().jumpHeight);
         this.body = body;
         this.driver = driver;
     }
 
-    public static Mimic spawn(MimicPlugin plugin, Player target, Location loc, PlayerProfile profile) {
+    public static Mimic spawn(MimicPlugin plugin, Player target, Player disguise, Location loc, PlayerProfile profile) {
         Settings s = plugin.settings();
         World world = loc.getWorld();
         NamespacedKey key = plugin.key();
@@ -70,6 +87,9 @@ public final class Mimic {
             h.getEquipment().clear();
             AttributeInstance speed = h.getAttribute(Attribute.MOVEMENT_SPEED);
             if (speed != null) speed.setBaseValue(s.baseSpeed);
+            // обычные прыжки навигации — тоже на заданную высоту
+            AttributeInstance jump = h.getAttribute(Attribute.JUMP_STRENGTH);
+            if (jump != null) jump.setBaseValue(velocityForHeight(s.jumpHeight));
             h.getPersistentDataContainer().set(key, PersistentDataType.BYTE, (byte) 1);
         });
         // ИИ ваниллы не нужен — только навигация
@@ -80,8 +100,13 @@ public final class Mimic {
         Mannequin body = world.spawn(loc, Mannequin.class, m -> {
             m.setProfile(ResolvableProfile.resolvableProfile(profile));
             m.setDescription(null); // убираем подпись «NPC»
-            m.customName(Component.text(target.getName()));
-            m.setCustomNameVisible(s.showName);
+            if (s.showName) {
+                m.customName(Component.text(disguise.getName()));
+                m.setCustomNameVisible(true);
+            } else {
+                m.customName(null);
+                m.setCustomNameVisible(false);
+            }
             m.setPersistent(false);
             m.setRemoveWhenFarAway(false);
             m.setGravity(false);
@@ -89,13 +114,55 @@ public final class Mimic {
             AttributeInstance hp = m.getAttribute(Attribute.MAX_HEALTH);
             if (hp != null) hp.setBaseValue(s.health);
             m.setHealth(s.health);
-            if (s.copyEquipment) copyEquipment(target, m.getEquipment());
+            if (s.copyEquipment) copyEquipment(disguise, m.getEquipment());
             m.getPersistentDataContainer().set(key, PersistentDataType.BYTE, (byte) 1);
         });
 
-        Mimic mimic = new Mimic(plugin, target, body, driver);
+        if (!s.showName) hideNameTag(body);
+
+        Mimic mimic = new Mimic(plugin, target, disguise, body, driver);
         mimic.task = Bukkit.getScheduler().runTaskTimer(plugin, mimic::tick, 1L, 1L);
         return mimic;
+    }
+
+    /** Ник над головой скрывается командой с nametag-visibility = never. */
+    private static void hideNameTag(Entity e) {
+        try {
+            Scoreboard sb = Bukkit.getScoreboardManager().getMainScoreboard();
+            Team team = sb.getTeam(HIDDEN_TEAM);
+            if (team == null) team = sb.registerNewTeam(HIDDEN_TEAM);
+            team.setOption(Team.Option.NAME_TAG_VISIBILITY, Team.OptionStatus.NEVER);
+            team.addEntity(e);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void unhideNameTag(Entity e) {
+        try {
+            Team team = Bukkit.getScoreboardManager().getMainScoreboard().getTeam(HIDDEN_TEAM);
+            if (team != null) team.removeEntity(e);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Начальная вертикальная скорость, при которой прыжок достигает нужной высоты (физика ваниллы). */
+    static double velocityForHeight(double height) {
+        double lo = 0.0, hi = 2.0;
+        for (int i = 0; i < 40; i++) {
+            double mid = (lo + hi) / 2;
+            if (peak(mid) < height) lo = mid; else hi = mid;
+        }
+        return hi + 0.005; // небольшой запас, чтобы точно перепрыгнуть
+    }
+
+    private static double peak(double v) {
+        double y = 0, max = 0;
+        for (int i = 0; i < 60 && v > 0; i++) {
+            y += v;
+            max = Math.max(max, y);
+            v = (v - 0.08) * 0.98;
+        }
+        return max;
     }
 
     private static void copyEquipment(Player from, EntityEquipment to) {
@@ -150,16 +217,90 @@ public final class Mimic {
             }
             case CHASING -> {
                 if (ticks % 5 == 0) driver.getPathfinder().moveTo(p, s.chaseMultiplier);
+                handleJumps(p, s, s.chaseMultiplier);
                 if (dist <= s.attackTriggerDistance) provoke();
             }
             case ATTACKING -> {
                 if (ticks % 4 == 0) driver.getPathfinder().moveTo(p, s.attackMultiplier);
+                handleJumps(p, s, s.attackMultiplier);
                 if (dist <= s.attackReach && ticks - lastAttackTick >= s.attackCooldown) attack(p, s);
             }
         }
 
         syncBody(p);
         handleVoice(s);
+    }
+
+    // ---------------------------------------------------------------- jumping
+
+    /**
+     * Навигация ваниллы не строит путь через препятствия выше 1 блока (заборы, стены, уступы 1.5).
+     * Если впереди такое препятствие (не выше jump-height), а над ним есть место, мимик прыгает сам.
+     * Если он застрял или пути нет, то идёт к игроку напрямую и перепрыгивает, что может.
+     */
+    private void handleJumps(Player p, Settings s, double speedMul) {
+        Location now = driver.getLocation();
+        if (lastPos != null && lastPos.getWorld() == now.getWorld()
+                && lastPos.distanceSquared(now) < 0.0025) stuckTicks++;
+        else stuckTicks = 0;
+        lastPos = now.clone();
+
+        if (!driver.isOnGround() || ticks - lastJumpTick < 10) return;
+
+        Vector dir = p.getLocation().toVector().subtract(now.toVector()).setY(0);
+        if (dir.lengthSquared() < 1.0E-4) return;
+        dir.normalize();
+
+        boolean noPath = !driver.getPathfinder().hasPath();
+        boolean stuck = stuckTicks >= 10;
+        double obstacle = obstacleHeight(now, dir);
+        boolean canJump = obstacle > 0.6 && obstacle <= s.jumpHeight + 0.01 && hasHeadroom(now, dir, obstacle);
+
+        if (canJump && (noPath || stuck || obstacle > 1.01)) {
+            double horizontal = Math.max(0.2, s.baseSpeed * speedMul * 1.3);
+            driver.setVelocity(dir.clone().multiply(horizontal).setY(jumpVelocity));
+            lastJumpTick = ticks;
+            stuckTicks = 0;
+        } else if (noPath || stuck) {
+            // пути нет — шагаем прямо к игроку
+            double horizontal = s.baseSpeed * speedMul * 0.9;
+            Vector v = driver.getVelocity();
+            driver.setVelocity(new Vector(dir.getX() * horizontal, v.getY(), dir.getZ() * horizontal));
+        }
+    }
+
+    /** Высота препятствия прямо перед мимиком (относительно его ног), 0 — если свободно. */
+    private double obstacleHeight(Location feet, Vector dir) {
+        double best = 0;
+        double baseY = feet.getY();
+        for (double ahead : new double[]{0.6, 1.0}) {
+            Location probe = feet.clone().add(dir.clone().multiply(ahead));
+            for (int dy = 0; dy <= 1; dy++) {
+                Block b = probe.getBlock().getRelative(0, dy, 0);
+                if (b.isPassable()) continue;
+                for (BoundingBox box : b.getCollisionShape().getBoundingBoxes()) {
+                    double top = b.getY() + box.getMaxY() - baseY;
+                    if (top > best) best = top;
+                }
+            }
+            if (best > 0) break;
+        }
+        return best;
+    }
+
+    /** Над препятствием и над головой мимика хватает места для тела. */
+    private boolean hasHeadroom(Location feet, Vector dir, double obstacle) {
+        Location probe = feet.clone().add(dir.clone().multiply(1.0));
+        double landY = feet.getY() + obstacle;
+        for (double y = landY + 0.1; y < landY + 1.9; y += 0.5) {
+            Location l = probe.clone();
+            l.setY(y);
+            if (!l.getBlock().isPassable()) return false;
+        }
+        for (int dy = 2; dy <= 3; dy++) {
+            if (!feet.getBlock().getRelative(0, dy, 0).isPassable()) return false;
+        }
+        return true;
     }
 
     private boolean isFoundBy(Player p, double dist, Settings s) {
@@ -250,11 +391,14 @@ public final class Mimic {
         if (ticks < nextPhraseTick || speaker.isPlaying()) return;
 
         Settings.VoiceMode mode = s.voiceFor(state);
-        List<byte[]> phrase = plugin.phrases().random(targetId);
+        List<byte[]> phrase = s.mixAllPlayers
+                ? plugin.phrases().randomAny(lastPhrase)
+                : plugin.phrases().random(disguiseId, lastPhrase);
         if (phrase == null) {
             nextPhraseTick = ticks + 100; // игрок ещё ничего не сказал
             return;
         }
+        lastPhrase = phrase;
         speaker.play(phrase, mode);
         int phraseTicks = (int) Math.ceil(phrase.size() / 2.5); // кадр = 20 мс, тик = 50 мс
         int pause = ThreadLocalRandom.current().nextInt(mode.intervalMin(), mode.intervalMax() + 1) * 20;
@@ -272,6 +416,7 @@ public final class Mimic {
             Location l = body.getLocation().add(0, 1, 0);
             l.getWorld().spawnParticle(Particle.LARGE_SMOKE, l, 20, 0.3, 0.6, 0.3, 0.01);
         }
+        unhideNameTag(body);
         if (body.isValid()) body.remove();
         if (driver.isValid()) driver.remove();
         plugin.manager().unregister(this);
@@ -283,6 +428,7 @@ public final class Mimic {
         dead = true;
         if (task != null) task.cancel();
         if (speaker != null) speaker.stop();
+        unhideNameTag(body);
         if (driver.isValid()) driver.remove();
         plugin.manager().unregister(this);
     }
@@ -292,5 +438,7 @@ public final class Mimic {
     public Mannequin body() { return body; }
     public Husk driver() { return driver; }
     public UUID targetId() { return targetId; }
+    public UUID disguiseId() { return disguiseId; }
+    public String disguiseName() { return disguiseName; }
     public State state() { return state; }
 }

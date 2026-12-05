@@ -62,8 +62,10 @@ public final class MimicManager {
             if (feedback != null) feedback.sendMessage("§cНе найдено подходящее место рядом с игроком.");
             return false;
         }
+        Player disguise = pickDisguise(p, plugin.settings());
+        UUID disguiseId = disguise.getUniqueId();
         pending.add(id);
-        plugin.skins().resolveProfile(p).whenComplete((profile, err) ->
+        plugin.skins().resolveProfile(disguise).whenComplete((profile, err) ->
                 Bukkit.getScheduler().runTask(plugin, () -> {
                     pending.remove(id);
                     if (err != null || profile == null) {
@@ -71,19 +73,40 @@ public final class MimicManager {
                         return;
                     }
                     if (!p.isOnline() || byTarget.containsKey(id)) return;
+                    Player d = Bukkit.getPlayer(disguiseId);
+                    if (d == null) d = p; // игрок-образец успел выйти — снаряжение берём у цели
                     if (!loc.getWorld().isChunkLoaded(loc.getBlockX() >> 4, loc.getBlockZ() >> 4)) return;
 
-                    Mimic m = Mimic.spawn(plugin, p, loc, profile);
+                    Mimic m = Mimic.spawn(plugin, p, d, loc, profile);
                     byTarget.put(id, m);
                     byEntity.put(m.body().getUniqueId(), m);
                     byEntity.put(m.driver().getUniqueId(), m);
                     Footsteps.play(plugin, p);
                     if (feedback != null) {
-                        feedback.sendMessage("§aМимик появился возле " + p.getName() + " ("
+                        feedback.sendMessage("§aМимик в облике " + m.disguiseName() + " появился возле " + p.getName() + " ("
                                 + loc.getBlockX() + " " + loc.getBlockY() + " " + loc.getBlockZ() + ")");
                     }
                 }));
         return true;
+    }
+
+    /** Выбирает, чей облик и голос примет мимик. */
+    private Player pickDisguise(Player target, Settings s) {
+        if (!s.disguise.equals("random")) return target;
+        List<Player> pool = new ArrayList<>();
+        for (Player o : Bukkit.getOnlinePlayers()) {
+            if (!s.disguiseIncludeTarget && o.equals(target)) continue;
+            if (o.hasPermission("mimic.exempt")) continue;
+            pool.add(o);
+        }
+        if (s.disguisePreferSpeakers) {
+            Set<UUID> speakers = plugin.phrases().speakers();
+            List<Player> withVoice = new ArrayList<>(pool);
+            withVoice.removeIf(o -> !speakers.contains(o.getUniqueId()));
+            if (!withVoice.isEmpty()) pool = withVoice;
+        }
+        if (pool.isEmpty()) return target;
+        return pool.get(ThreadLocalRandom.current().nextInt(pool.size()));
     }
 
     public Mimic byEntity(Entity e) {

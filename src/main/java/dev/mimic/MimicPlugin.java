@@ -120,7 +120,7 @@ public final class MimicPlugin extends JavaPlugin implements TabExecutor {
                 if (target == null) return true;
                 Mimic m = manager.byTarget(target.getUniqueId());
                 sender.sendMessage("§e" + target.getName() + "§7: фраз за час — §f" + phrases.count(target.getUniqueId())
-                        + "§7, мимик — §f" + (m == null ? "нет" : m.state().name())
+                        + "§7, мимик — §f" + (m == null ? "нет" : m.state().name() + " (облик: " + m.disguiseName() + ")")
                         + "§7, голосовой чат — §f" + (voice.ready() ? "подключён" : "не готов"));
             }
             case "reload" -> {

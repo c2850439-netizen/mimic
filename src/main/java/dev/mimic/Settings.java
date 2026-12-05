@@ -37,6 +37,10 @@ public final class Settings {
     // mimic
     public final double health;
     public final boolean copyEquipment, showName;
+    public final String disguise;
+    public final boolean disguiseIncludeTarget, disguisePreferSpeakers;
+    public final double jumpHeight;
+    public final boolean mixAllPlayers;
     public final double findDistance, findAngle, autoFindDistance;
     public final double leaveDistance, attackTriggerDistance;
     public final double baseSpeed, chaseMultiplier, attackMultiplier, giveUpDistance;
@@ -70,7 +74,12 @@ public final class Settings {
 
         health = Math.max(1, c.getDouble("mimic.health", 40));
         copyEquipment = c.getBoolean("mimic.copy-equipment", true);
-        showName = c.getBoolean("mimic.show-name", true);
+        showName = c.getBoolean("mimic.show-name", false);
+        disguise = c.getString("mimic.disguise", "random").toLowerCase();
+        disguiseIncludeTarget = c.getBoolean("mimic.disguise-include-target", true);
+        disguisePreferSpeakers = c.getBoolean("mimic.disguise-prefer-speakers", true);
+        jumpHeight = Math.max(0.5, c.getDouble("mimic.jump-height", 1.5));
+        mixAllPlayers = c.getBoolean("voice.mix-all-players", false);
         findDistance = c.getDouble("mimic.find-distance", 40);
         findAngle = c.getDouble("mimic.find-angle", 30);
         autoFindDistance = c.getDouble("mimic.auto-find-distance", 6);
