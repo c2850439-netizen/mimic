@@ -28,6 +28,8 @@ public final class Settings {
     public final boolean underground, surface;
     public final double surfaceMin, surfaceMax, undergroundMin, undergroundMax;
     public final int maxLifetimeTicks;
+    public final int stareAttackTicks;
+    public final double stareAngle;
 
     // footsteps
     public final int footstepInterval;
@@ -73,7 +75,9 @@ public final class Settings {
         surfaceMax = Math.max(surfaceMin, c.getDouble("spawn.surface-distance-max", 30));
         undergroundMin = c.getDouble("spawn.underground-distance-min", 10);
         undergroundMax = Math.max(undergroundMin, c.getDouble("spawn.underground-distance-max", 22));
-        maxLifetimeTicks = c.getInt("spawn.max-lifetime-seconds", 600) * 20;
+        maxLifetimeTicks = c.getInt("spawn.max-lifetime-seconds", 120) * 20;
+        stareAttackTicks = Math.max(0, c.getInt("mimic.stare-attack-seconds", 20)) * 20;
+        stareAngle = c.getDouble("mimic.stare-angle", 25);
 
         footstepBlocks = c.getDouble("footsteps.step-blocks", 1.0);
         footstepInterval = Math.max(1, c.getInt("footsteps.interval-ticks", 10));
@@ -106,9 +110,9 @@ public final class Settings {
         autoFindDistance = c.getDouble("mimic.auto-find-distance", 6);
         leaveDistance = c.getDouble("mimic.leave-distance", 5);
         attackTriggerDistance = c.getDouble("mimic.attack-trigger-distance", 2);
-        baseSpeed = c.getDouble("mimic.base-speed", 0.23);
-        chaseMultiplier = c.getDouble("mimic.chase-speed-multiplier", 1.6);
-        attackMultiplier = c.getDouble("mimic.attack-speed-multiplier", 1.9);
+        baseSpeed = c.getDouble("mimic.base-speed", 0.2);
+        chaseMultiplier = c.getDouble("mimic.chase-speed-multiplier", 1.4);
+        attackMultiplier = c.getDouble("mimic.attack-speed-multiplier", 1.6);
         giveUpDistance = c.getDouble("mimic.give-up-distance", 64);
         attackDamage = c.getDouble("mimic.attack-damage", 6.0);
         bypassArmor = c.getBoolean("mimic.bypass-armor", true);

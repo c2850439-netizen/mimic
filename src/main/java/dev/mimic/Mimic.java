@@ -63,6 +63,9 @@ public final class Mimic {
     private boolean sneaking;
     // голос
     private float anger;                // прибавка к громкости от ударов и побега
+    private boolean contact;            // мимик уже добрался до жертвы (был рядом или нападал)
+    private int stareTicks;             // сколько игрок непрерывно смотрит на мимика
+    private int notStaringTicks;
     private double stepDistance;        // пройдено с последнего шага
     private Location lastStepPos;
     private final Mannequin body;
@@ -210,9 +213,25 @@ public final class Mimic {
         }
 
         double dist = driver.getLocation().distance(p.getLocation());
-        if (dist > s.giveUpDistance || (state == State.LURKING && ticks > s.maxLifetimeTicks)) {
+        if (state == State.PLAYING || state == State.ATTACKING) contact = true;
+        // не нашёл жертву за max-lifetime-seconds (2 минуты) — пропадает
+        if (dist > s.giveUpDistance || (!contact && s.maxLifetimeTicks > 0 && ticks > s.maxLifetimeTicks)) {
             despawn(true);
             return;
+        }
+
+        // игрок непрерывно смотрит на мимика stare-attack-seconds — мимик нападает
+        if (state != State.ATTACKING && s.stareAttackTicks > 0) {
+            if (isLookingAt(p, s.findDistance, s.stareAngle)) {
+                stareTicks++;
+                notStaringTicks = 0;
+            } else if (++notStaringTicks > 5) { // короткие подёргивания камеры прощаются
+                stareTicks = 0;
+            }
+            if (stareTicks >= s.stareAttackTicks) {
+                stareTicks = 0;
+                provoke();
+            }
         }
         double distAgo = distHistory[ticks % distHistory.length];
         distHistory[ticks % distHistory.length] = dist;
@@ -374,12 +393,17 @@ public final class Mimic {
 
     private boolean isFoundBy(Player p, double dist, Settings s) {
         if (dist <= s.autoFindDistance) return true;
-        if (dist > s.findDistance) return false;
+        return isLookingAt(p, s.findDistance, s.findAngle);
+    }
+
+    /** Игрок смотрит на мимика: мимик в пределах maxDist, в конусе angle градусов и не закрыт блоками. */
+    private boolean isLookingAt(Player p, double maxDist, double maxAngle) {
         Location eye = p.getEyeLocation();
         Vector toMimic = body.getLocation().add(0, 1.0, 0).toVector().subtract(eye.toVector());
+        if (toMimic.lengthSquared() > maxDist * maxDist) return false;
         if (toMimic.lengthSquared() < 1.0E-4) return true;
         double angle = Math.toDegrees(eye.getDirection().angle(toMimic));
-        return angle <= s.findAngle && p.hasLineOfSight(body);
+        return angle <= maxAngle && p.hasLineOfSight(body);
     }
 
     private void stopMoving() {

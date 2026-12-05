@@ -16,8 +16,8 @@ spawn:
   surface-distance-max: 30
   underground-distance-min: 10
   underground-distance-max: 22
-  # Если игрок так и не нашёл мимика за это время — мимик исчезает
-  max-lifetime-seconds: 600
+  # Если мимик за это время так и не добрался до жертвы — исчезает (0 = никогда)
+  max-lifetime-seconds: 120
 
 footsteps:
   # Шаги за спиной игрока в момент появления мимика.
@@ -77,6 +77,10 @@ mimic:
   # Игрок «нашёл» мимика, если смотрит на него (угол <= find-angle) в пределах find-distance
   find-distance: 40
   find-angle: 30
+  # Если игрок непрерывно смотрит на мимика столько секунд — мимик нападает (0 = выключено)
+  stare-attack-seconds: 20
+  # Насколько точно нужно смотреть (угол в градусах от центра экрана)
+  stare-angle: 25
   # Ближе этой дистанции мимик считается найденным в любом случае
   auto-find-distance: 6
 
@@ -86,9 +90,9 @@ mimic:
   # Когда мимик догнал игрока до этой дистанции — нападает
   attack-trigger-distance: 2.0
   # Базовая скорость (атрибут movement_speed) и множители
-  base-speed: 0.23
-  chase-speed-multiplier: 1.6
-  attack-speed-multiplier: 1.9
+  base-speed: 0.2
+  chase-speed-multiplier: 1.4
+  attack-speed-multiplier: 1.6
   # Если игрок дальше этого — мимик исчезает
   give-up-distance: 64
 
