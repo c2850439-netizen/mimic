@@ -223,6 +223,11 @@ public final class Mimic {
             return;
         }
 
+        // игрок подошёл вплотную — мимик нападает
+        if (state != State.ATTACKING && dist <= s.closeAttackDistance) {
+            provoke();
+        }
+
         // игрок непрерывно смотрит на мимика stare-attack-seconds — мимик нападает
         if (state != State.ATTACKING && s.stareAttackTicks > 0) {
             if (isLookingAt(p, s.findDistance, s.stareAngle)) {
@@ -274,8 +279,13 @@ public final class Mimic {
                 }
             }
             case APPROACHING -> {
-                if (ticks % 5 == 0) driver.getPathfinder().moveTo(p, 1.0);
-                handleJumps(p, s, 1.0);
+                // крадётся: игрок близко и не смотрит на него — пригибается, идёт медленно и беззвучно
+                boolean sneak = s.sneakDistance > 0 && dist <= s.sneakDistance
+                        && !isLookingAt(p, s.giveUpDistance, 70);
+                if (sneak != sneaking) setSneak(sneak);
+                double speed = sneaking ? s.sneakSpeed : 1.0;
+                if (ticks % 5 == 0) driver.getPathfinder().moveTo(p, speed);
+                handleJumps(p, s, speed);
                 if (dist <= s.playDistance) setState(State.PLAYING);
                 else if (runningAway && inState > 20) setState(State.CHASING);
             }
@@ -486,7 +496,7 @@ public final class Mimic {
         stateSinceTick = ticks;
         lastApproachTick = ticks;
         approachRef = Double.MAX_VALUE;
-        if (old == State.PLAYING) resetPlayerActions();
+        resetPlayerActions();
         if (newState != State.PLAYING && newState != State.WATCHING && newState != State.LURKING) {
             closest = Double.MAX_VALUE;
         }
@@ -512,20 +522,22 @@ public final class Mimic {
         if (toPlayer.lengthSquared() < 1.0E-4) toPlayer = new Vector(1, 0, 0);
         toPlayer.normalize();
 
-        // держит дистанцию как игрок: подходит, если отошли, и отступает, если подошли вплотную
+        // держит дистанцию как игрок: подходит, если отошли
         if (dist > s.playDistance + 1.0) {
             if (ticks % 5 == 0) driver.getPathfinder().moveTo(p, 0.9);
         } else {
             stopMoving();
-            if (dist < 2.0 && strafe == null && driver.isOnGround()) {
-                steer(toPlayer.clone().multiply(-0.12), 0.25);
-            }
         }
 
         // текущее действие
         if (strafe != null) {
             if (ticks < actionUntilTick) {
                 steer(strafe, 0.25); // плавный разгон шага в сторону
+                // иногда подпрыгивает прямо на ходу
+                if (!sneaking && driver.isOnGround() && r.nextInt(100) < 4) {
+                    Vector v = driver.getVelocity();
+                    driver.setVelocity(new Vector(v.getX(), 0.42, v.getZ()));
+                }
             } else {
                 strafe = null;
             }
@@ -537,7 +549,7 @@ public final class Mimic {
         nextActionTick = ticks + r.nextInt(s.playActionMin, s.playActionMax + 1);
 
         int roll = r.nextInt(100);
-        if (roll < 30) {
+        if (roll < 35) {
             // прыжок на месте (иногда с шагом в сторону)
             if (driver.isOnGround()) {
                 Vector side = new Vector(-toPlayer.getZ(), 0, toPlayer.getX()).multiply(r.nextBoolean() ? 0.12 : -0.12);
@@ -546,16 +558,18 @@ public final class Mimic {
             }
         } else if (roll < 70) {
             // отходит влево или вправо
-            Vector side = new Vector(-toPlayer.getZ(), 0, toPlayer.getX());
-            if (r.nextBoolean()) side.multiply(-1);
-            if (!driver.getLocation().add(side.clone().multiply(1.0)).getBlock().isPassable()) side.multiply(-1);
-            strafe = side.multiply(0.16);
-            actionUntilTick = ticks + r.nextInt(6, 16);
+            strafe = sideStep(toPlayer, r).multiply(0.16);
+            actionUntilTick = ticks + r.nextInt(6, 18);
         } else if (roll < 82) {
+            // крадётся вбок, пригнувшись
+            setSneak(true);
+            strafe = sideStep(toPlayer, r).multiply(0.07);
+            actionUntilTick = ticks + r.nextInt(15, 35);
+        } else if (roll < 90) {
             // приседает, как игроки при встрече
             setSneak(true);
             actionUntilTick = ticks + r.nextInt(8, 30);
-        } else if (roll < 94) {
+        } else if (roll < 97) {
             // оглядывается
             double yaw = Math.toRadians(r.nextDouble(-110, 110));
             Vector v = toPlayer.clone().rotateAroundY(yaw);
@@ -564,6 +578,13 @@ public final class Mimic {
             actionUntilTick = ticks + r.nextInt(15, 45);
         }
         // иначе просто стоит и смотрит
+    }
+
+    private Vector sideStep(Vector toPlayer, ThreadLocalRandom r) {
+        Vector side = new Vector(-toPlayer.getZ(), 0, toPlayer.getX());
+        if (r.nextBoolean()) side.multiply(-1);
+        if (!driver.getLocation().add(side.clone().multiply(1.0)).getBlock().isPassable()) side.multiply(-1);
+        return side;
     }
 
     private void setSneak(boolean on) {

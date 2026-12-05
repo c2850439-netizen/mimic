@@ -39,6 +39,7 @@ public final class Settings {
     public final String deathMessage;
     public final String killerName;
     public final boolean freezeWhenWatched;
+    public final double closeAttackDistance, sneakDistance, sneakSpeed;
     public final double freezeAngle;
     public final double footstepStart, footstepEnd;
     public final float footstepVolume;
@@ -79,7 +80,7 @@ public final class Settings {
         undergroundMin = c.getDouble("spawn.underground-distance-min", 10);
         undergroundMax = Math.max(undergroundMin, c.getDouble("spawn.underground-distance-max", 22));
         maxLifetimeTicks = c.getInt("spawn.max-lifetime-seconds", 120) * 20;
-        stareAttackTicks = Math.max(0, c.getInt("mimic.stare-attack-seconds", 20)) * 20;
+        stareAttackTicks = Math.max(0, c.getInt("mimic.stare-attack-seconds", 60)) * 20;
         stareAngle = c.getDouble("mimic.stare-angle", 25);
 
         footstepBlocks = c.getDouble("footsteps.step-blocks", 1.0);
@@ -91,6 +92,9 @@ public final class Settings {
         deathMessage = c.getString("mimic.death-message", "%player% был убит ???");
         killerName = c.getString("mimic.killer-name", "???");
         freezeWhenWatched = c.getBoolean("mimic.freeze-when-watched", true);
+        closeAttackDistance = c.getDouble("mimic.close-attack-distance", 1.5);
+        sneakDistance = c.getDouble("mimic.sneak-distance", 14);
+        sneakSpeed = c.getDouble("mimic.sneak-speed-multiplier", 0.45);
         freezeAngle = c.getDouble("mimic.freeze-angle", 35);
         footstepVolume = (float) c.getDouble("footsteps.volume", 1.0);
 
@@ -106,8 +110,8 @@ public final class Settings {
         watchApproachTicks = Math.max(0, c.getInt("mimic.approach-if-ignored-seconds", 60)) * 20;
         playDistance = c.getDouble("mimic.play-distance", 5.0);
         runAwaySpeed = c.getDouble("mimic.run-away-blocks-per-second", 3.5);
-        playActionMin = Math.max(1, c.getInt("mimic.play-action-min-ticks", 20));
-        playActionMax = Math.max(playActionMin, c.getInt("mimic.play-action-max-ticks", 60));
+        playActionMin = Math.max(1, c.getInt("mimic.play-action-min-ticks", 8));
+        playActionMax = Math.max(playActionMin, c.getInt("mimic.play-action-max-ticks", 30));
         angerPerHit = (float) c.getDouble("voice.louder-per-hit", 0.5);
         angerMax = (float) c.getDouble("voice.louder-max", 2.0);
         uniqueDisguise = c.getBoolean("mimic.unique-disguise", true);
