@@ -79,7 +79,12 @@ public final class MimicListener implements Listener {
         if (!plugin.manager().killedByMimic(p)) return;
         String msg = plugin.settings().deathMessage;
         if (msg == null || msg.isEmpty()) return;
-        e.deathMessage(Component.text(msg.replace("%player%", p.getName())));
+        Component text = Component.text(msg.replace("%player%", p.getName()));
+        e.deathMessage(text);
+        try {
+            e.deathScreenMessageOverride(text); // надпись на экране «Вы умерли»
+        } catch (Throwable ignored) {
+        }
     }
 
     @EventHandler

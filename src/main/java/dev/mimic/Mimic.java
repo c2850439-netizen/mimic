@@ -66,6 +66,7 @@ public final class Mimic {
     private boolean contact;            // мимик уже добрался до жертвы (был рядом или нападал)
     private int stareTicks;             // сколько игрок непрерывно смотрит на мимика
     private int notStaringTicks;
+    private float headYaw = Float.NaN, headPitch, bodyYaw;
     private double stepDistance;        // пройдено с последнего шага
     private Location lastStepPos;
     private final Mannequin body;
@@ -123,7 +124,9 @@ public final class Mimic {
                 m.customName(Component.text(disguise.getName()));
                 m.setCustomNameVisible(true);
             } else {
-                m.customName(null);
+                // имя не видно над головой (скрытая команда), но его берёт сообщение о смерти: «был убит ???»
+                String killer = s.killerName;
+                m.customName(killer == null || killer.isEmpty() ? null : Component.text(killer));
                 m.setCustomNameVisible(false);
             }
             m.setPersistent(false);
@@ -352,8 +355,7 @@ public final class Mimic {
         } else if (noPath || stuck) {
             // пути нет — шагаем прямо к игроку
             double horizontal = s.baseSpeed * speedMul * 0.9;
-            Vector v = driver.getVelocity();
-            driver.setVelocity(new Vector(dir.getX() * horizontal, v.getY(), dir.getZ() * horizontal));
+            steer(dir.clone().multiply(horizontal), 0.3);
         }
     }
 
@@ -416,8 +418,59 @@ public final class Mimic {
         Vector look = lookAway != null && state == State.PLAYING ? lookAway.clone()
                 : p.getEyeLocation().toVector().subtract(loc.toVector().add(new Vector(0, 1.62, 0)));
         if (look.lengthSquared() > 1.0E-4) loc.setDirection(look);
+        float targetYaw = loc.getYaw(), targetPitch = loc.getPitch();
+
+        if (Float.isNaN(headYaw)) {
+            headYaw = targetYaw;
+            headPitch = targetPitch;
+            bodyYaw = targetYaw;
+        } else {
+            // голова поворачивается плавно, с ограничением скорости, как у игрока мышкой
+            float maxTurn = switch (state) {
+                case CHASING, ATTACKING -> 30f;
+                case PLAYING -> 14f;
+                default -> 10f;
+            };
+            headYaw += smoothStep(wrap(targetYaw - headYaw), maxTurn);
+            headPitch += smoothStep(targetPitch - headPitch, maxTurn * 0.7f);
+            // тело догоняет голову с задержкой и не отстаёт больше чем на 50°, как у игрока
+            float diff = wrap(headYaw - bodyYaw);
+            if (Math.abs(diff) > 50f) bodyYaw += diff - Math.copySign(50f, diff);
+            bodyYaw += wrap(headYaw - bodyYaw) * 0.15f;
+            // при ходьбе тело смотрит по ходу движения
+            Vector vel = driver.getVelocity().setY(0);
+            if (vel.lengthSquared() > 0.004) {
+                float moveYaw = (float) Math.toDegrees(Math.atan2(-vel.getX(), vel.getZ()));
+                float md = wrap(moveYaw - bodyYaw);
+                if (Math.abs(md) < 100f) bodyYaw += md * 0.25f;
+            }
+        }
+        loc.setYaw(headYaw);
+        loc.setPitch(headPitch);
         body.teleport(loc);
-        body.setBodyYaw(loc.getYaw());
+        body.setBodyYaw(bodyYaw);
+    }
+
+    /** Плавный шаг поворота: быстро на больших углах, мягко в конце, не быстрее max. */
+    private static float smoothStep(float delta, float max) {
+        float step = delta * 0.35f;
+        if (Math.abs(step) < 0.5f) step = Math.abs(delta) < 0.5f ? delta : Math.copySign(0.5f, delta);
+        return Math.max(-max, Math.min(max, step));
+    }
+
+    private static float wrap(float a) {
+        a %= 360f;
+        if (a >= 180f) a -= 360f;
+        if (a < -180f) a += 360f;
+        return a;
+    }
+
+    /** Плавно разгоняет/тормозит «ноги» к нужной горизонтальной скорости вместо резкого рывка. */
+    private void steer(Vector wanted, double smooth) {
+        Vector v = driver.getVelocity();
+        double x = v.getX() + (wanted.getX() - v.getX()) * smooth;
+        double z = v.getZ() + (wanted.getZ() - v.getZ()) * smooth;
+        driver.setVelocity(new Vector(x, v.getY(), z));
     }
 
     private void setState(State newState) {
@@ -459,17 +512,14 @@ public final class Mimic {
         } else {
             stopMoving();
             if (dist < 2.0 && strafe == null && driver.isOnGround()) {
-                Vector v = driver.getVelocity();
-                Vector back = toPlayer.clone().multiply(-0.18);
-                driver.setVelocity(new Vector(back.getX(), v.getY(), back.getZ()));
+                steer(toPlayer.clone().multiply(-0.12), 0.25);
             }
         }
 
         // текущее действие
         if (strafe != null) {
             if (ticks < actionUntilTick) {
-                Vector v = driver.getVelocity();
-                driver.setVelocity(new Vector(strafe.getX(), v.getY(), strafe.getZ()));
+                steer(strafe, 0.25); // плавный разгон шага в сторону
             } else {
                 strafe = null;
             }
@@ -493,7 +543,7 @@ public final class Mimic {
             Vector side = new Vector(-toPlayer.getZ(), 0, toPlayer.getX());
             if (r.nextBoolean()) side.multiply(-1);
             if (!driver.getLocation().add(side.clone().multiply(1.0)).getBlock().isPassable()) side.multiply(-1);
-            strafe = side.multiply(0.2);
+            strafe = side.multiply(0.16);
             actionUntilTick = ticks + r.nextInt(6, 16);
         } else if (roll < 82) {
             // приседает, как игроки при встрече
